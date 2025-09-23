@@ -2,6 +2,7 @@
 
 # Ollama Console Client
 CONFIG_FILE="$HOME/.ollama-console"
+CONTEXT_FILE="$HOME/.ollama-context"
 CONTEXT=""
 
 # Load/create config
@@ -17,6 +18,18 @@ fi
 # Load config
 OLLAMA_URL=$(grep "^server=" "$CONFIG_FILE" | cut -d'=' -f2)
 OLLAMA_URL="${OLLAMA_URL:-http://localhost:11434}"
+
+# Load context from file
+load_context() {
+    if [[ -f "$CONTEXT_FILE" ]]; then
+        CONTEXT=$(cat "$CONTEXT_FILE")
+    fi
+}
+
+# Save context to file
+save_context() {
+    echo "$CONTEXT" > "$CONTEXT_FILE"
+}
 
 # Check if Ollama is running
 check_ollama() {
@@ -89,26 +102,30 @@ send_prompt() {
     
     local full_response=""
     
-    curl -s "$OLLAMA_URL/api/generate" \
-        -H "Content-Type: application/json" \
-        -d "{\"model\":\"$MODEL\",\"prompt\":\"$escaped_prompt\",\"stream\":true}" | \
+
+    
     while IFS= read -r line; do
         if [[ -n "$line" ]]; then
-            local chunk=$(echo "$line" | python3 -c "import sys, json; data=json.load(sys.stdin); print(data.get('response', ''), end='')" 2>/dev/null)
-            if [[ -z "$chunk" ]]; then
-                # Fallback to sed if python3 not available  
-                chunk=$(echo "$line" | jq -r '.response // ""' 2>/dev/null || echo "$line" | sed -n 's/.*"response":"\([^"]*\)".*/\1/p' | sed 's/\\n/\n/g; s/\\u003c/</g; s/\\u003e/>/g')
-            fi
+            # Extract response using sed only
+            local chunk=$(echo "$line" | sed -n 's/.*"response":"\([^"]*\)".*/\1/p' | sed 's/\\u003c/</g; s/\\u003e/>/g')
             if [[ -n "$chunk" ]]; then
                 # Convert \n to actual newlines and add breaks around think tags
-                chunk=$(echo "$chunk" | sed 's/\\n/\n/g')
-                chunk=$(echo "$chunk" | sed 's/<think>/<think>|NEWLINE|/g' | sed 's/<\/think>/<\/think>|NEWLINE|/g' | tr '|' '\n' | sed 's/NEWLINE//')
-                printf '%s' "$chunk"
-                full_response="$full_response$chunk"
+                local display_chunk="$chunk"
+                display_chunk=$(echo "$display_chunk" | sed 's/<think>/<think>\n/g' | sed 's/<\/think>/<\/think>\n/g')
+                
+                # Store displayed output for context
+                full_response="$full_response$display_chunk"
+                
+                # Output with proper newline handling
+                printf '%b' "$display_chunk"
             fi
         fi
-    done
+    done < <(curl -s "$OLLAMA_URL/api/generate" \
+        -H "Content-Type: application/json" \
+        -d "{\"model\":\"$MODEL\",\"prompt\":\"$escaped_prompt\",\"stream\":true}")
     echo
+    
+
     
     CONTEXT="${CONTEXT}Human: $prompt
 
@@ -140,6 +157,7 @@ chat() {
                 ;;
             "clear")
                 CONTEXT=""
+                save_context
                 echo "Context cleared."
                 ;;
             "context")
@@ -164,6 +182,7 @@ chat() {
             *)
                 echo "Thinking..."
                 send_prompt "$input"
+                save_context
                 echo
                 ;;
         esac
@@ -172,6 +191,7 @@ chat() {
 
 # Main execution
 main() {
+    load_context
     check_ollama
     
     if [[ "$1" == "--models" ]]; then
