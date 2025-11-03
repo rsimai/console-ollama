@@ -1,6 +1,6 @@
 # Ollama Console Client
 
-Minimal console applications to interact with a local Ollama instance. Available in both Bash and Python versions.
+Minimal console applications to interact with a Ollama instance via http. Available in both Bash and Python versions.
 
 ## Versions
 
@@ -8,7 +8,7 @@ Minimal console applications to interact with a local Ollama instance. Available
 **Requirements:**
 - `bash` shell
 - `curl` command
-- Running Ollama container
+- Running Ollama
 
 **Features:**
 - Pure bash implementation
@@ -19,7 +19,7 @@ Minimal console applications to interact with a local Ollama instance. Available
 ### Python Version (`ollama-chat.py`)
 **Requirements:**
 - Python 3.x
-- Running Ollama container
+- Running Ollama
 
 **Features:**
 - Smoother streaming output
